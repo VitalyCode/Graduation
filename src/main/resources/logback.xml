@@ -6,8 +6,7 @@
     </appender>
 
     <appender name="FILE" class="ch.qos.logback.core.FileAppender">
-        <file>myapp.log</file>
-        <append>true</append>
+        <file>logs/application.log</file> <!-- путь к файлу -->
         <encoder>
             <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
         </encoder>

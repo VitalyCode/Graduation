@@ -19,6 +19,7 @@ import java.io.IOException;
 
 @Component
 public class JwtRequestFilter extends OncePerRequestFilter {
+
     private final Logger log = LoggerFactory.getLogger(JwtRequestFilter.class);
 
     private final UserService userService;
