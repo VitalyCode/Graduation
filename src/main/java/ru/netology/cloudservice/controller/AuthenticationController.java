@@ -23,7 +23,7 @@ public class AuthenticationController {
 
     @PostMapping("/logout")
     public ResponseEntity<?> logout(@RequestHeader("auth-token") String authToken) {
-        authenticationService.logout(authToken);
+        authenticationService.logout(authToken); // Оставляем метод, так как лог-аут осуществляется именно по токену
         return ResponseEntity.ok(HttpStatus.OK);
     }
 }

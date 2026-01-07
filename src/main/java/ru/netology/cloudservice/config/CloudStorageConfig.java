@@ -1,15 +1,14 @@
 package ru.netology.cloudservice.config;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider; // <-- Импортировать
 import org.springframework.security.config.Customizer;
-import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
-import org.springframework.security.config.annotation.method.configuration.EnableGlobalMethodSecurity;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -24,18 +23,30 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import ru.netology.cloudservice.jwt.JwtAuthenticationEntryPoint;
 import ru.netology.cloudservice.jwt.JwtRequestFilter;
-import ru.netology.cloudservice.service.UserService;
+import ru.netology.cloudservice.service.UserService; // <-- Импортировать для конструктора
 
+import java.util.Arrays;
 import java.util.List;
 
 @Configuration
 @EnableWebSecurity
-@EnableGlobalMethodSecurity(securedEnabled = true, prePostEnabled = true, jsr250Enabled = true)
+@EnableMethodSecurity
 public class CloudStorageConfig {
 
-    private final UserService userService;
+    // Убираем @Autowired поля и @Lazy
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
     private final JwtRequestFilter jwtRequestFilter;
+    private final UserService userService; // <-- Возвращаем в конструктор/поля, чтобы использовать его для DaoAuthenticationProvider
+
+    // Непосредственное внедрение в конструктор
+    public CloudStorageConfig(JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint,
+                              JwtRequestFilter jwtRequestFilter,
+                              UserService userService // <-- Внедряем UserService здесь
+    ) {
+        this.jwtAuthenticationEntryPoint = jwtAuthenticationEntryPoint;
+        this.jwtRequestFilter = jwtRequestFilter;
+        this.userService = userService;
+    }
 
     @Value("${cors.credentials}")
     private Boolean credentials;
@@ -49,33 +60,49 @@ public class CloudStorageConfig {
     @Value("${cors.headers}")
     private String headers;
 
-    public CloudStorageConfig(UserService userService, JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint, JwtRequestFilter jwtRequestFilter) {
-        this.userService = userService;
-        this.jwtAuthenticationEntryPoint = jwtAuthenticationEntryPoint;
-        this.jwtRequestFilter = jwtRequestFilter;
-    }
-
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         final CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowCredentials(credentials);
-        configuration.setAllowedOrigins(List.of(origins));
-        configuration.setAllowedMethods(List.of(methods));
-        configuration.setAllowedHeaders(List.of(headers));
+        configuration.setAllowedOrigins(Arrays.asList(origins.split(",")));
+        configuration.setAllowedMethods(Arrays.asList(methods.split(",")));
+        configuration.setAllowedHeaders(Arrays.asList(headers.split(",")));
         final UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;
     }
 
     @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    // Создаем DaoAuthenticationProvider как бин
+    @Bean
+    public DaoAuthenticationProvider daoAuthenticationProvider() {
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
+        provider.setUserDetailsService(userService); // <-- Используем внедренный UserService
+        provider.setPasswordEncoder(passwordEncoder()); // <-- Используем bean PasswordEncoder
+        return provider;
+    }
+
+    @Bean
+    public AuthenticationManager authenticationManager(AuthenticationConfiguration authenticationConfiguration) throws Exception {
+        // Здесь Spring Security автоматически обнаружит DaoAuthenticationProvider
+        // и другие AuthenticationProvider, которые вы зарегистрировали как @Bean.
+        return authenticationConfiguration.getAuthenticationManager();
+    }
+
+    @Bean
     protected SecurityFilterChain securityFilterChain(HttpSecurity httpSecurity) throws Exception {
-        httpSecurity.
-                addFilterBefore(jwtRequestFilter, UsernamePasswordAuthenticationFilter.class)
+        httpSecurity
+                .addFilterBefore(jwtRequestFilter, UsernamePasswordAuthenticationFilter.class)
                 .cors(Customizer.withDefaults())
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/h2-console/**").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/login").permitAll()
+                        .anyRequest().authenticated()
                 )
                 .csrf(AbstractHttpConfigurer::disable)
                 .headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::disable))
@@ -84,18 +111,9 @@ public class CloudStorageConfig {
         return httpSecurity.build();
     }
 
-    @Bean
-    public AuthenticationManager authenticationManager(AuthenticationConfiguration authenticationConfiguration) throws Exception {
-        return authenticationConfiguration.getAuthenticationManager();
-    }
-
-    @Autowired
-    public void configureGlobal(AuthenticationManagerBuilder auth) throws Exception {
-        auth.userDetailsService(userService).passwordEncoder(passwordEncoder());
-    }
-
-    @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
-    }
+    // УДАЛИТЕ ЭТОТ МЕТОД, он вызывает циклическую зависимость при текущей конфигурации
+    // @Autowired
+    // public void configureGlobal(AuthenticationManagerBuilder auth) throws Exception {
+    //     auth.userDetailsService(userService).passwordEncoder(passwordEncoder());
+    // }
 }

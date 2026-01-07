@@ -1,0 +1,26 @@
+databaseChangeLog:
+  - changeSet:
+      id: initial-user-table
+      author: your-name
+      changes:
+        - createTable:
+            tableName: users
+            columns:
+              - column:
+                  name: username
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+                    primaryKey: true
+              - column:
+                  name: password
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+        - createIndex:
+            indexName: idx_username
+            tableName: users
+            columns:
+              - column:
+                  name: username
+        - comment: "Дополнительные операции, такие как ключи или триггеры, могут быть добавлены сюда."

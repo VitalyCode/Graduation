@@ -9,12 +9,9 @@ import org.springframework.web.multipart.MultipartFile;
 import ru.netology.cloudservice.dto.request.EditFileNameRQ;
 import ru.netology.cloudservice.dto.responce.FileRS;
 import ru.netology.cloudservice.exception.InputDataException;
-import ru.netology.cloudservice.exception.UnauthorizedException;
 import ru.netology.cloudservice.model.StorageFile;
 import ru.netology.cloudservice.model.User;
-import ru.netology.cloudservice.repository.AuthenticationRepository;
 import ru.netology.cloudservice.repository.StorageFileRepository;
-import ru.netology.cloudservice.repository.UserRepository;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
@@ -24,99 +21,82 @@ import java.util.stream.Collectors;
 @Service
 @AllArgsConstructor
 public class StorageFileService {
+
     private final Logger log = LoggerFactory.getLogger(StorageFileService.class);
 
-    private StorageFileRepository storageFileRepository;
-    private AuthenticationRepository authenticationRepository;
-    private UserRepository userRepository;
+    private final StorageFileRepository storageFileRepository;
 
-    public boolean uploadFile(String authToken, String filename, MultipartFile file) {
-        final User user = getUserByAuthToken(authToken);
-        if (user == null) {
-            log.error("Upload file: Unauthorized");
-            throw new UnauthorizedException("Upload file: Unauthorized");
-        }
-
+    /**
+     * Загружает файл в облако от имени конкретного пользователя.
+     */
+    public boolean uploadFile(User user, String filename, MultipartFile file) {
         try {
             storageFileRepository.save(new StorageFile(filename, LocalDateTime.now(), file.getSize(), file.getBytes(), user));
-            log.info("Success upload file. User {}", user.getUsername());
+            log.info("Файл успешно загружён. Пользователь {}", user.getUsername());
             return true;
         } catch (IOException e) {
-            log.error("Upload file: Input data exception");
-            throw new InputDataException("Upload file: Input data exception");
+            log.error("Ошибка загрузки файла.", e);
+            throw new InputDataException("Ошибка загрузки файла.");
         }
     }
 
+    /**
+     * Удаляет файл по имени от имени указанного пользователя.
+     */
     @Transactional
-    public void deleteFile(String authToken, String filename) {
-        final User user = getUserByAuthToken(authToken);
-        if (user == null) {
-            log.error("Delete file: Unauthorized");
-            throw new UnauthorizedException("Delete file: Unauthorized");
-        }
-
+    public void deleteFile(User user, String filename) {
         storageFileRepository.deleteByUserAndFilename(user, filename);
 
-        final StorageFile tryingToGetDeletedFile = storageFileRepository.findByUserAndFilename(user, filename);
-        if (tryingToGetDeletedFile != null) {
-            log.error("Delete file: Input data exception");
-            throw new InputDataException("Delete file: Input data exception");
+        final StorageFile deletedFile = storageFileRepository.findByUserAndFilename(user, filename);
+        if (deletedFile != null) {
+            log.error("Удаление файла невозможно.");
+            throw new InputDataException("Ошибка удаления файла.");
         }
-        log.info("Success delete file. User {}", user.getUsername());
+        log.info("Файл успешно удалён. Пользователь {}", user.getUsername());
     }
 
-    public byte[] downloadFile(String authToken, String filename) {
-        final User user = getUserByAuthToken(authToken);
-        if (user == null) {
-            log.error("Download file: Unauthorized");
-            throw new UnauthorizedException("Download file: Unauthorized");
-        }
-
+    /**
+     * Скачивает файл по имени от имени указанного пользователя.
+     */
+    public byte[] downloadFile(User user, String filename) {
         final StorageFile file = storageFileRepository.findByUserAndFilename(user, filename);
         if (file == null) {
-            log.error("Download file: Input data exception");
-            throw new InputDataException("Download file: Input data exception");
+            log.error("Файл не найден.");
+            throw new InputDataException("Файл не найден.");
         }
-        log.info("Success download file. User {}", user.getUsername());
+        log.info("Файл успешно скачался. Пользователь {}", user.getUsername());
         return file.getFileContent();
     }
 
+    /**
+     * Переименовывает файл от имени указанного пользователя.
+     */
     @Transactional
-    public void editFileName(String authToken, String filename, EditFileNameRQ editFileNameRQ) {
-        final User user = getUserByAuthToken(authToken);
-        if (user == null) {
-            log.error("Edit file name: Unauthorized");
-            throw new UnauthorizedException("Edit file name: Unauthorized");
-        }
+    public void editFileName(User user, String oldFilename, String newFilename) {
+        storageFileRepository.updateFileNameByUser(user, oldFilename, newFilename);
 
-        storageFileRepository.editFileNameByUser(user, filename, editFileNameRQ.getFilename());
-
-        final StorageFile fileWithOldName = storageFileRepository.findByUserAndFilename(user, filename);
-        if (fileWithOldName != null) {
-            log.error("Edit file name: Input data exception");
-            throw new InputDataException("Edit file name: Input data exception");
+        final StorageFile renamedFile = storageFileRepository.findByUserAndFilename(user, oldFilename);
+        if (renamedFile != null) {
+            log.error("Переименование файла невозможно.");
+            throw new InputDataException("Ошибка переименования файла.");
         }
-        log.info("Success edit file name. User {}", user.getUsername());
+        log.info("Имя файла успешно обновлено. Пользователь {}", user.getUsername());
     }
 
-    public List<FileRS> getAllFiles(String authToken, Integer limit) {
-        final User user = getUserByAuthToken(authToken);
-        if (user == null) {
-            log.error("Get all files: Unauthorized");
-            throw new UnauthorizedException("Get all files: Unauthorized");
-        }
-        log.info("Success get all files. User {}", user.getUsername());
+    /**
+     * Получает список файлов пользователя.
+     */
+    public List<FileRS> getAllFiles(User user, Integer limit) {
+        log.info("Запрошен список файлов. Пользователь {}", user.getUsername());
         return storageFileRepository.findAllByUser(user).stream()
-                .map(o -> new FileRS(o.getFilename(), o.getSize()))
+                .map(f -> new FileRS(f.getFilename(), f.getSize()))
                 .collect(Collectors.toList());
     }
 
-    private User getUserByAuthToken(String authToken) {
-        if (authToken.startsWith("Bearer ")) {
-            final String authTokenWithoutBearer = authToken.split(" ")[1];
-            final String username = authenticationRepository.getUsernameByToken(authTokenWithoutBearer);
-            return userRepository.findByUsername(username);
-        }
-        return null;
+    public List<FileRS> listFiles(User user, Integer limit) {
+        List<StorageFile> files = storageFileRepository.findAllByUserOrderByCreatedAtDesc(user, limit);
+        return files.stream()
+                .map(storageFile -> new FileRS(storageFile.getFilename(), storageFile.getSize()))
+                .collect(Collectors.toList());
     }
 }

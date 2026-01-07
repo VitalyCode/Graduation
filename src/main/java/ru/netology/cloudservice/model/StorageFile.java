@@ -7,7 +7,7 @@ import lombok.NoArgsConstructor;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
-@Data
+@Data // <-- Эта аннотация должна генерировать геттеры и сеттеры
 @AllArgsConstructor
 @NoArgsConstructor
 @Entity
@@ -19,13 +19,13 @@ public class StorageFile {
     private Long id;
 
     @Column(nullable = false)
-    private String filename;
+    private String filename; // <-- Для этого поля должен быть getFilename()
 
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
     @Column(nullable = false)
-    private Long size;
+    private Long size; // <-- Для этого поля должен быть getSize()
 
     @Lob
     @Column(nullable = false)
@@ -35,7 +35,7 @@ public class StorageFile {
     @JoinColumn(name = "user_id")
     private User user;
 
-    // Геттер для поля content
+    // Геттер для поля content - его вы добавили сами, Lombok тоже сгенерирует getFileSize()
     public byte[] getFileContent() {
         return content;
     }
