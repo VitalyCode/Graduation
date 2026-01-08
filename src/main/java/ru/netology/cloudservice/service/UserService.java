@@ -14,20 +14,23 @@ import ru.netology.cloudservice.repository.UserRepository;
 @Service
 @AllArgsConstructor
 public class UserService implements UserDetailsService {
-    private final Logger log = LoggerFactory.getLogger(UserService.class);
+    // Logger лучше использовать статический и final, если это возможно, для производительности
+    private static final Logger log = LoggerFactory.getLogger(UserService.class);
     private UserRepository userRepository;
 
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        User user = userRepository.findByUsername(username);
-        if (user == null) {
-            log.error("User Service: Unauthorized");
-            throw new UnauthorizedException("User Service: Unauthorized");
-        }
-        return user;
+        // Используем orElseThrow для извлечения пользователя или выбрасывания исключения
+        return userRepository.findByUsername(username)
+                .orElseThrow(() -> {
+                    log.error("User '{}' not found during authentication", username);
+                    return new UsernameNotFoundException("User not found with username: " + username);
+                });
     }
 
     public User findByUsername(String username) {
-        return userRepository.findByUsername(username);
+
+        return userRepository.findByUsername(username)
+                .orElse(null);
     }
 }

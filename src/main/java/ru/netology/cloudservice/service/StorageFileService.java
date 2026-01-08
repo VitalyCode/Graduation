@@ -1,102 +1,120 @@
 package ru.netology.cloudservice.service;
 
-import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
-import ru.netology.cloudservice.dto.request.EditFileNameRQ;
-import ru.netology.cloudservice.dto.responce.FileRS;
+import ru.netology.cloudservice.exception.DeleteFileException;
+import ru.netology.cloudservice.exception.GettingFileListException;
 import ru.netology.cloudservice.exception.InputDataException;
+import ru.netology.cloudservice.exception.UploadFileException;
 import ru.netology.cloudservice.model.StorageFile;
 import ru.netology.cloudservice.model.User;
 import ru.netology.cloudservice.repository.StorageFileRepository;
-
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @AllArgsConstructor
 public class StorageFileService {
 
-    private final Logger log = LoggerFactory.getLogger(StorageFileService.class);
-
     private final StorageFileRepository storageFileRepository;
 
-    /**
-     * Загружает файл в облако от имени конкретного пользователя.
-     */
-    public boolean uploadFile(User user, String filename, MultipartFile file) {
+    public void uploadFile(User user, String filename, MultipartFile file) {
+
+        if (file.isEmpty()) {
+
+            throw new InputDataException("File is empty");
+        }
+        if (storageFileRepository.findByUserAndFilename(user, filename) != null) {
+
+            throw new UploadFileException("File already exists");
+        }
         try {
-            storageFileRepository.save(new StorageFile(filename, LocalDateTime.now(), file.getSize(), file.getBytes(), user));
-            log.info("Файл успешно загружён. Пользователь {}", user.getUsername());
-            return true;
-        } catch (IOException e) {
-            log.error("Ошибка загрузки файла.", e);
-            throw new InputDataException("Ошибка загрузки файла.");
+
+            StorageFile storageFile = new StorageFile(filename, LocalDateTime.now(), file.getSize(), file.getBytes(), user);
+
+            storageFileRepository.save(storageFile);
+
+            log.info("User {} uploaded file: {}", user.getUsername(), filename);
+        }
+        catch (IOException e) {
+
+            log.error("Error uploading file: {}", filename, e);
+
+            throw new UploadFileException("Error uploading file: " + filename);
         }
     }
 
-    /**
-     * Удаляет файл по имени от имени указанного пользователя.
-     */
-    @Transactional
     public void deleteFile(User user, String filename) {
-        storageFileRepository.deleteByUserAndFilename(user, filename);
 
-        final StorageFile deletedFile = storageFileRepository.findByUserAndFilename(user, filename);
-        if (deletedFile != null) {
-            log.error("Удаление файла невозможно.");
-            throw new InputDataException("Ошибка удаления файла.");
+        if (storageFileRepository.findByUserAndFilename(user, filename) == null) {
+
+            throw new InputDataException("File not found");
         }
-        log.info("Файл успешно удалён. Пользователь {}", user.getUsername());
+        try {
+
+            storageFileRepository.deleteByUserAndFilename(user, filename);
+
+            log.info("User {} deleted file: {}", user.getUsername(), filename);
+        }
+        catch (Exception e) {
+
+            log.error("Error deleting file: {}", filename, e);
+
+            throw new DeleteFileException("Error deleting file: " + filename);
+        }
     }
 
-    /**
-     * Скачивает файл по имени от имени указанного пользователя.
-     */
     public byte[] downloadFile(User user, String filename) {
-        final StorageFile file = storageFileRepository.findByUserAndFilename(user, filename);
-        if (file == null) {
-            log.error("Файл не найден.");
-            throw new InputDataException("Файл не найден.");
+
+        StorageFile storageFile = storageFileRepository.findByUserAndFilename(user, filename);
+
+        if (storageFile == null) {
+
+            throw new InputDataException("File not found");
         }
-        log.info("Файл успешно скачался. Пользователь {}", user.getUsername());
-        return file.getFileContent();
+
+        log.info("User {} downloaded file: {}", user.getUsername(), filename);
+
+        return storageFile.getContent();
     }
 
-    /**
-     * Переименовывает файл от имени указанного пользователя.
-     */
-    @Transactional
     public void editFileName(User user, String oldFilename, String newFilename) {
-        storageFileRepository.updateFileNameByUser(user, oldFilename, newFilename);
 
-        final StorageFile renamedFile = storageFileRepository.findByUserAndFilename(user, oldFilename);
-        if (renamedFile != null) {
-            log.error("Переименование файла невозможно.");
-            throw new InputDataException("Ошибка переименования файла.");
+        if (storageFileRepository.findByUserAndFilename(user, oldFilename) == null) {
+
+            throw new InputDataException("File not found");
         }
-        log.info("Имя файла успешно обновлено. Пользователь {}", user.getUsername());
+        if (storageFileRepository.findByUserAndFilename(user, newFilename) != null) {
+
+            throw new InputDataException("File with new name already exists");
+        }
+        try {
+
+            storageFileRepository.updateFileNameByUser(user, oldFilename, newFilename);
+
+            log.info("User {} renamed file from {} to {}", user.getUsername(), oldFilename, newFilename);
+        }
+        catch (Exception e) {
+
+            log.error("Error renaming file from {} to {}: {}", oldFilename, newFilename, e);
+
+            throw new InputDataException("Error renaming file: " + oldFilename);
+        }
     }
 
-    /**
-     * Получает список файлов пользователя.
-     */
-    public List<FileRS> getAllFiles(User user, Integer limit) {
-        log.info("Запрошен список файлов. Пользователь {}", user.getUsername());
-        return storageFileRepository.findAllByUser(user).stream()
-                .map(f -> new FileRS(f.getFilename(), f.getSize()))
-                .collect(Collectors.toList());
-    }
+    public List<StorageFile> listFiles(User user, Integer limit) {
 
-    public List<FileRS> listFiles(User user, Integer limit) {
-        List<StorageFile> files = storageFileRepository.findAllByUserOrderByCreatedAtDesc(user, limit);
-        return files.stream()
-                .map(storageFile -> new FileRS(storageFile.getFilename(), storageFile.getSize()))
-                .collect(Collectors.toList());
+        try {
+            // Теперь метод возвращает список доменных сущностей StorageFile
+            // Логика преобразования в DTO переносится в контроллер.
+            return storageFileRepository.findAllByUserOrderByCreatedAtDesc(user);
+        } catch (Exception e) {
+            log.error("Error getting file list for user {}: {}", user.getUsername(), e);
+            throw new GettingFileListException("Error getting file list");
+        }
     }
 }

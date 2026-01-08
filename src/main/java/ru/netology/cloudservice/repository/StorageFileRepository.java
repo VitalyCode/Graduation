@@ -25,7 +25,7 @@ public interface StorageFileRepository extends JpaRepository<StorageFile, String
 
     List<StorageFile> findAllByUser(User user);
 
-    List<StorageFile> findAllByUserOrderByCreatedAtDesc(User user, Integer pageable);
+    List<StorageFile> findAllByUserOrderByCreatedAtDesc(User user);
 
     @Modifying
     @Query("UPDATE StorageFile sf SET sf.filename = :newFilename WHERE sf.user = :user AND sf.filename = :oldFilename")

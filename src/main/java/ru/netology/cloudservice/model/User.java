@@ -15,37 +15,25 @@ import java.util.Collections;
 import java.util.List;
 
 @Data
+@Builder
 @AllArgsConstructor
 @NoArgsConstructor
 @Entity
 @Table(name = "users")
-@Builder
-public class User implements UserDetails, Serializable {
-
+public class User implements UserDetails {
     @Id
-    @Column(nullable = false, unique = true)
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(unique = true, nullable = false)
     private String username;
 
     @Column(nullable = false)
     private String password;
 
-    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
-    private List<StorageFile> userFiles;
-
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        // По умолчанию предоставляем роль USER каждому зарегистрированному пользователю
-        return Collections.singletonList(new SimpleGrantedAuthority("ROLE_USER"));
-    }
-
-    @Override
-    public String getPassword() {
-        return this.password;
-    }
-
-    @Override
-    public String getUsername() {
-        return this.username;
+        return Collections.emptyList(); // Упрощённый вариант без ролей
     }
 
     @Override

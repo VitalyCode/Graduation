@@ -110,10 +110,4 @@ public class CloudStorageConfig {
                 .sessionManagement(sessionManagement -> sessionManagement.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
         return httpSecurity.build();
     }
-
-    // УДАЛИТЕ ЭТОТ МЕТОД, он вызывает циклическую зависимость при текущей конфигурации
-    // @Autowired
-    // public void configureGlobal(AuthenticationManagerBuilder auth) throws Exception {
-    //     auth.userDetailsService(userService).passwordEncoder(passwordEncoder());
-    // }
 }

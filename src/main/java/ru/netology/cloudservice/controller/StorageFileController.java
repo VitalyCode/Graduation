@@ -11,12 +11,13 @@ import org.springframework.web.multipart.MultipartFile;
 import ru.netology.cloudservice.dto.request.EditFileNameRQ;
 import ru.netology.cloudservice.dto.responce.FileRS;
 import ru.netology.cloudservice.jwt.JwtTokenUtil;
+import ru.netology.cloudservice.model.StorageFile;
 import ru.netology.cloudservice.model.User;
 import ru.netology.cloudservice.service.StorageFileService;
 import ru.netology.cloudservice.service.UserService;
-
 import java.io.IOException;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/file")
@@ -75,8 +76,8 @@ public class StorageFileController {
                                                  @PathVariable String filename) throws IOException {
         String username = jwtTokenUtil.getUsernameFromToken(authToken.replace("Bearer ", ""));
         User user = userService.findByUsername(username);
-        byte[] file = storageFileService.downloadFile(user, filename);
-        Resource resource = new ByteArrayResource(file);
+        byte[] fileContent = storageFileService.downloadFile(user, filename); // Изменил имя переменной для ясности
+        Resource resource = new ByteArrayResource(fileContent);
         return ResponseEntity.ok()
                 .contentLength(resource.contentLength())
                 .header("Content-Type", MediaType.APPLICATION_OCTET_STREAM_VALUE)
@@ -112,6 +113,13 @@ public class StorageFileController {
                                   @RequestParam(defaultValue = "10") Integer limit) {
         String username = jwtTokenUtil.getUsernameFromToken(authToken.replace("Bearer ", ""));
         User user = userService.findByUsername(username);
-        return storageFileService.listFiles(user, limit);
+        // Сервис теперь возвращает List<StorageFile>
+        List<StorageFile> storageFiles = storageFileService.listFiles(user, limit);
+
+        // Преобразование StorageFile в FileRS происходит здесь, в контроллере
+        return storageFiles.stream()
+                .map(file -> new FileRS(file.getFilename(), file.getSize()))
+                .limit(limit) // Применяем лимит здесь, после получения списка
+                .collect(Collectors.toList());
     }
 }
